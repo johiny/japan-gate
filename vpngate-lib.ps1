@@ -1,30 +1,30 @@
 #Requires -Version 5.1
 <#
-  vpngate-lib.ps1 - nucleo compartido de Japan Gate.
+  vpngate-lib.ps1 - shared core of Japan Gate.
 
-  Regla del proyecto: aqui no hay rutas de usuario, puertos, paises ni nombres
-  de perfil escritos a mano. Todo sale de, en este orden:
-    1) valores por defecto (abajo)
-    2) config.psd1 junto a los scripts (opcional)
-    3) variables de entorno JAPANGATE_*
+  Project rule: no user paths, ports, countries or profile names are written by
+  hand here. Everything comes from, in this order:
+    1) defaults (below)
+    2) config.psd1 next to the scripts (optional)
+    3) JAPANGATE_* environment variables
 #>
 
 $script:Defaults = [ordered]@{
-    ProfileName          = 'VPN Gate JP'                     # nombre del perfil VPN de Windows
-    CountryCode          = 'JP'                              # codigo ISO del pais de salida
-    HostDomain           = 'opengw.net'                      # dominio de los nodos de VPN Gate
+    ProfileName          = 'VPN Gate JP'                     # Windows VPN profile name
+    CountryCode          = 'JP'                              # ISO code of the exit country
+    HostDomain           = 'opengw.net'                      # domain of the VPN Gate relays
     ApiUrl               = 'https://www.vpngate.net/api/iphone/'
     ApiTimeoutSec        = 45
     CacheMinutes         = 10
-    MaxSessions          = 200                               # descarta nodos saturados
-    MaxCandidates        = 3                                 # nodos a probar por sesion
-    PollSeconds          = 2                                 # cada cuanto vigila la ventana
+    MaxSessions          = 200                               # skips crowded relays
+    MaxCandidates        = 3                                 # relays tried per session
+    PollSeconds          = 2                                 # how often the watchdog polls
     ReconnectEveryTicks  = 10                                # * PollSeconds = 20 s
     MaxReconnectAttempts = 5
-    FallbackServer       = 'public-vpn-1.opengw.net'         # solo si la API no responde al instalar
-    ShortcutSessionName  = 'VPN Gate Japon (ventana)'
-    ShortcutOffName      = 'VPN Gate Japon - Apagar'
-    StateDir             = ''                                # vacio = junto a los scripts o LOCALAPPDATA
+    FallbackServer       = 'public-vpn-1.opengw.net'         # only if the API is down at install time
+    ShortcutSessionName  = 'VPN Gate Japan (window)'
+    ShortcutOffName      = 'VPN Gate Japan - Turn off'
+    StateDir             = ''                                # empty = next to the scripts or LOCALAPPDATA
 }
 
 function Get-JgConfig {
@@ -43,7 +43,8 @@ function Get-JgConfig {
         $merged[$k] = $script:Defaults[$k]
         if ($cfg.ContainsKey($k) -and $null -ne $cfg[$k] -and "$($cfg[$k])" -ne '') { $merged[$k] = $cfg[$k] }
     }
-    # Variables de entorno: mandan sobre el archivo (util para CI o para probar sin editar nada)
+    # Environment variables: they win over the file (useful for CI or for trying
+# things out without editing anything)
     if ($env:JAPANGATE_PROFILE)   { $merged.ProfileName = $env:JAPANGATE_PROFILE }
     if ($env:JAPANGATE_COUNTRY)   { $merged.CountryCode = $env:JAPANGATE_COUNTRY }
     if ($env:JAPANGATE_STATE_DIR) { $merged.StateDir    = $env:JAPANGATE_STATE_DIR }
@@ -80,7 +81,7 @@ $script:CacheFile = Join-Path $script:StateDir 'servers.csv'
 $script:PidFile   = Join-Path $script:StateDir 'guardian.pid'
 $script:LogFile   = Join-Path $script:StateDir 'guardian.log'
 
-# --------------------------- entorno ---------------------------
+# --------------------------- environment ---------------------------
 
 function Assert-JgWindows {
     if (-not (Get-Command rasdial.exe -ErrorAction SilentlyContinue)) {
@@ -98,7 +99,7 @@ function Get-JgRasdial {
     return $script:RasdialPath
 }
 
-# --------------------------- servidores ---------------------------
+# --------------------------- relays ---------------------------
 
 function Get-JgServers {
     param([string]$Country, [switch]$Force)
@@ -156,7 +157,7 @@ function Select-JgServers {
     return $best
 }
 
-# --------------------------- estado / IP ---------------------------
+# --------------------------- state / IP ---------------------------
 
 function Get-JgPublicInfo {
     foreach ($u in @('https://ifconfig.co/json', 'https://ipinfo.io/json', 'https://api.ipify.org?format=json')) {
@@ -221,7 +222,7 @@ function Show-JgStatus {
     }
 }
 
-# --------------------------- vigilante ---------------------------
+# --------------------------- watchdog ---------------------------
 
 function Stop-JgGuardian {
     if (Test-Path -LiteralPath $script:PidFile) {

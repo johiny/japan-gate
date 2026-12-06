@@ -1,21 +1,10 @@
 # Japan Gate
 
-Get an exit IP in another country on Windows without installing software or
-asking for administrator rights: it uses the **L2TP/IPsec** client that ships
-with the OS and the public relays of **VPN Gate** (an academic project from the
-University of Tsukuba).
+A country exit IP on Windows with no install and no admin: it creates a native
+L2TP/IPsec profile pointing at a public **VPN Gate** relay (University of
+Tsukuba). The window is the switch: **open = tunnel on, close = off.**
 
-The window is the switch: **open = tunnel on, closed = off.**
-
----
-
-## Requirements
-
-- Windows 10 or 11 (any edition), PowerShell 5.1 or newer.
-- Internet access the first time (to fetch the relay list).
-- Nothing else: no admin, no drivers, no installer.
-
-## Install
+## Quick guide
 
 ```powershell
 git clone https://github.com/johiny/japan-gate.git
@@ -23,136 +12,72 @@ cd japan-gate
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-`install.ps1` creates the VPN profile using the configured name, picks a relay
-that is alive at that moment and drops two desktop shortcuts. It is idempotent:
-if the profile already exists, it is left alone.
+1. Double-click **VPN Gate Japan (window)**. The tunnel comes up and the panel
+   shows state, country, server, exit IP and uptime.
+2. Leave that window open while you browse. Close it and the watchdog disconnects
+   within a couple of seconds.
+3. Need it off right now? **VPN Gate Japan - Turn off**.
+4. Check where you are: `vpngate.bat status`.
+5. Something looks broken: `vpngate.bat doctor`.
 
-Options: `-Profile "<name>"` to use another profile, `-NoShortcuts` to keep the
-desktop untouched.
+CLI: `vpngate.bat best | connect | disconnect | status | list | doctor`.
+Append a country to try another exit: `vpngate.bat best KR`.
 
-## Usage
+## How it works
 
-| Goal | Double-click | Command line |
-|---|---|---|
-| On while the window stays open | **VPN Gate Japon (ventana)** | `vpngate-sesion.bat` |
-| Off right now | **VPN Gate Japon - Apagar** | `vpngate.bat disconnect` |
-| Connect without a window holding it | `conectar.bat` | `vpngate.bat best` |
-| Show state + public IP | — | `vpngate.bat status` |
-| List the best relays | — | `vpngate.bat list` |
-| Change country for one run | — | `vpngate.bat best KR` |
-| Diagnose the environment | — | `vpngate.bat doctor` |
-
-Shortcut names come from the configuration (`ShortcutSessionName`,
-`ShortcutOffName`), so they follow whatever you set there.
-
-### Session mode (recommended)
-
-`session.ps1` connects, prints the IP and stays alive to hold the window.
-A watchdog process (`guardian.ps1`) runs hidden and detached from the console:
-
-- it watches the **PID + start time** of the session (not the process name, so it
-  works the same when launched from the `.bat` or from PowerShell);
-- if the tunnel drops it brings it back (up to `MaxReconnectAttempts` in a row);
-- when the session disappears — X, Alt+F4 or Ctrl+C — it disconnects the profile.
-
-Everything is logged to `guardian.log`.
+- `session.ps1` picks the best relay for the configured country, connects and
+  stays alive; `guardian.ps1` runs hidden, reconnects if the tunnel drops and
+  disconnects when the window goes away.
+- State (relay cache, `guardian.log`) stays next to the scripts, or in
+  `%LOCALAPPDATA%\JapanGate` when that folder is read-only.
+- Nothing is hardcoded: profile name, country, API and paths come from
+  `config.psd1` or `JAPANGATE_*` environment variables.
 
 ## Configuration
 
-Values live in `config.psd1` (optional: delete it and the internal defaults are
-used). Precedence: **environment variable > config.psd1 > defaults**.
+`config.psd1` is optional. Precedence: **env var > file > defaults**.
 
-| Key | Default | What it does |
+| Key | Default | Meaning |
 |---|---|---|
-| `ProfileName` | `VPN Gate JP` | Name of the Windows VPN profile |
-| `CountryCode` | `JP` | Exit country (ISO-2: `KR`, `TW`, `US`…) |
-| `HostDomain` | `opengw.net` | Domain of the relays |
-| `ApiUrl` | official VPN Gate API | Source of the relay list |
-| `ApiTimeoutSec` | `45` | Download timeout |
-| `CacheMinutes` | `10` | How long the list stays valid |
-| `MaxSessions` | `200` | Discards more crowded relays |
+| `ProfileName` | `VPN Gate JP` | Windows VPN profile |
+| `CountryCode` | `JP` | ISO-2 exit country (`KR`, `TW`, `US`…) |
+| `CacheMinutes` | `10` | Relay list freshness |
 | `MaxCandidates` | `3` | Relays tried per session |
-| `PollSeconds` | `2` | Watchdog tempo |
-| `ReconnectEveryTicks` | `10` | Checks the tunnel every `Poll x Ticks` |
 | `MaxReconnectAttempts` | `5` | Retries before giving up |
-| `FallbackServer` | `public-vpn-1.opengw.net` | Only when no list is available at install time |
-| `ShortcutSessionName` / `ShortcutOffName` | … | Shortcut names |
 | `StateDir` | `''` | State folder (empty = next to the scripts) |
 
-### Environment variables
-
-For setups where editing files is not an option (CI, tests, portability):
-
 ```powershell
-$env:JAPANGATE_PROFILE   = 'Other Profile'
-$env:JAPANGATE_COUNTRY   = 'KR'
-$env:JAPANGATE_STATE_DIR = 'D:\data\japan-gate'
-$env:JAPANGATE_API_URL   = 'https://...'
+$env:JAPANGATE_COUNTRY = 'KR'    # also PROFILE, STATE_DIR, API_URL
 ```
 
-The country can also be passed as an argument: `vpngate.bat list TW`.
+## Limits
 
-## Portability
+- The exit relay is a volunteer's PC and keeps logs (2 weeks to 3 months): no
+  banking, cards or work email through it.
+- No kill switch: if the process is killed, clear it with **Turn off**.
+- Streaming (Netflix, TVer, ABEMA) blocks these ranges; shops, games and
+  region-locked sites work.
+- From South America to Japan: around 8 Mbps and ~250 ms.
 
-- **No absolute paths**: everything resolves through `$PSScriptRoot` / `%~dp0`.
-- **No hardcoded names or countries** in the code: they come from configuration.
-- **Adaptive state folder**: writes next to the scripts when possible; otherwise
-  (Program Files, read-only drive) it falls back to `%LOCALAPPDATA%\JapanGate`.
-- **Paths with spaces, accents or UNC**: they work (tested in
-  `...\Temp\Japan Gate prueba ñ`; the `.bat` files use `pushd`).
-- **USB stick**: copy the whole folder and run it; state stays next to it when
-  the drive is writable.
-- The `.bat` files are stored with CRLF (`.gitattributes`), so a clone on another
-  machine does not break on line endings.
-
-## Limits (read this)
-
-- The exit relay is a volunteer's PC: the Anti-Abuse policy keeps logs (2 weeks
-  to 3 months). This is not an anonymity service.
-- **Do not** use it for banking, cards, purchases with sensitive data or work
-  email.
-- **There is no kill switch**: if the process is killed abruptly (Task Manager)
-  the tunnel may stay up. Use the **Apagar** shortcut or `vpngate.bat disconnect`.
-- Streaming (Netflix, TVer, ABEMA) blocks these ranges. Everything else — shops,
-  games, forums, region-locked sites — works.
-- Speed depends on the relay and the distance: from South America to Japan it is
-  around 8 Mbps and ~250 ms round trip.
-
-## Quick verification
-
-```powershell
-vpngate.bat doctor      # PowerShell, rasdial, profile, state folder, API
-vpngate.bat status      # state + public IP + country
-```
-
-## Layout
+## Files
 
 ```
-config.psd1          configuration (optional)
-install.ps1          VPN profile + shortcuts (idempotent)
-vpngate-lib.ps1      core: config, relay list, state, public IP
-vpngate.ps1          CLI: best | connect | disconnect | status | list | doctor
-session.ps1          session mode (holds the window)
-ui.ps1               animated panel for the session window
-guardian.ps1         watchdog: reconnects and disconnects on close
-vpngate.bat          entry point for the CLI
-vpngate-sesion.bat   session switch
-conectar.bat         manual-mode shortcut
-desconectar.bat      shutdown shortcut
+install.ps1      profile + shortcuts     session.ps1     session mode
+vpngate.ps1      CLI                     guardian.ps1    watchdog
+vpngate-lib.ps1  core                    ui.ps1          panel + art
+*.bat            entry points (cli, session, connect, disconnect)
 ```
 
 ## Uninstall
 
 ```powershell
-Remove-VpnConnection -Name 'VPN Gate JP' -Force   # use your configured name
+Remove-VpnConnection -Name 'VPN Gate JP' -Force   # your configured name
 ```
 
-Then delete the project folder (and `%LOCALAPPDATA%\JapanGate` if the state
-fallback was used).
+Then delete the folder (and `%LOCALAPPDATA%\JapanGate` if the state fallback was
+used).
 
-## Artwork credits
+---
 
-The drawing in the session window is **"Nabiki"**, ASCII art by **Dov Sherman**
-(public `alt.ascii-art` archive, 1990s). It is reproduced unmodified, including
-the author's signature; the only variation is the blink, which swaps two
-characters on the eye line and restores them on the next frame.
+Artwork: **"Nabiki"**, ASCII art by **Dov Sherman** (`alt.ascii-art`, 1990s),
+reproduced verbatim with the author's signature; only the blink is animated.

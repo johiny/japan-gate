@@ -91,7 +91,6 @@ function Get-JgPanel {
 
     $lines = @(
         @{ Text = '  Japan Gate';                                              Color = 'Cyan' }
-        @{ Text = '  free exit node, no install, no admin';                    Color = 'DarkGray' }
         @{ Text = '';                                                          Color = 'Gray' }
         @{ Text = ('  state    {0}  {1}' -f $spin, $state);                    Color = $(if ($Connected) { 'Green' } else { 'Yellow' }) }
         @{ Text = ('  country  {0}' -f $Info.Country);                         Color = 'Gray' }
@@ -100,7 +99,6 @@ function Get-JgPanel {
         @{ Text = ('  uptime   {0}' -f (Format-JgUptime -Start $Info.Start));   Color = 'Gray' }
         @{ Text = '';                                                          Color = 'Gray' }
         @{ Text = '  Close this window to disconnect.';                        Color = 'Yellow' }
-        @{ Text = '  If the node drops, the watchdog reconnects.';             Color = 'DarkGray' }
     )
     return $lines
 }
@@ -167,15 +165,6 @@ function Show-JgFrame {
         Write-Host ($right.PadRight($avail)) -NoNewline -ForegroundColor $rcolor
     }
 
-    # footer
-    $footerRow = $top + [Math]::Max($art.Count, $panel.Count) + 1
-    if ($footerRow -lt $h) {
-        $msg = '  Japan Gate  ·  public VPN Gate relays  ·  no kill switch'
-        $room = [Math]::Max(0, $w - 1)
-        if ($msg.Length -gt $room) { $msg = $msg.Substring(0, $room) }
-        Write-JgAt -Row $footerRow -Text (' ' * $room) -Color 'Black'
-        Write-JgAt -Row $footerRow -Text $msg -Color 'Gray'
-    }
 }
 
 # ---------------------------------------------------------------- loop
@@ -191,10 +180,10 @@ function Start-JgUi {
 
     try {
         # best effort: a console too small cannot show the panel
-        if ($Ticks -eq 0 -and [Console]::WindowWidth -lt 118) {
-            [Console]::BufferWidth  = [Math]::Max([Console]::BufferWidth, 118)
-            [Console]::WindowWidth  = 118
-            [Console]::WindowHeight = 34
+        if ($Ticks -eq 0 -and [Console]::WindowWidth -lt 104) {
+            [Console]::BufferWidth  = [Math]::Max([Console]::BufferWidth, 104)
+            [Console]::WindowWidth  = 104
+            [Console]::WindowHeight = 30
         }
     } catch { }
 

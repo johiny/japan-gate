@@ -1,13 +1,13 @@
 #Requires -Version 5.1
 <#
-  install.ps1 - deja el entorno listo en cualquier Windows.
+  install.ps1 - gets the environment ready on any Windows box.
 
-  1) crea el perfil VPN nativo (L2TP/IPsec) con el nombre de config.psd1
-  2) crea los accesos directos del escritorio (si hay escritorio)
-  3) imprime el estado del entorno
+  1) creates the native VPN profile (L2TP/IPsec) using the name in config.psd1
+  2) creates the desktop shortcuts (when there is a desktop)
+  3) prints the state of the environment
 
-  No requiere administrador ni instalar software. Es idempotente: correrlo dos
-  veces no rompe nada. Parametros opcionales: -Profile <nombre> -NoShortcuts
+  No administrator rights and no software install. It is idempotent: running it
+  twice changes nothing. Optional parameters: -Profile <name> -NoShortcuts
 #>
 param(
     [string]$Profile,
@@ -24,7 +24,7 @@ Write-Host ''
 Write-Host '  Installing Japan Gate (VPN Gate) ...' -ForegroundColor Cyan
 Write-Host ''
 
-# --- 1. Perfil VPN ---
+# --- 1. VPN profile ---
 $existing = Get-VpnConnection -Name $script:C.ProfileName -ErrorAction SilentlyContinue
 if ($existing) {
     Write-Host ("  Profile '{0}' already exists ({1}); leaving it alone." -f $script:C.ProfileName, $existing.TunnelType) -ForegroundColor DarkGray
@@ -44,7 +44,7 @@ if ($existing) {
     Write-Host ("  Profile created: {0} -> {1} (L2TP, user/pass/PSK 'vpn')" -f $script:C.ProfileName, $server) -ForegroundColor Green
 }
 
-# --- 2. Accesos directos ---
+# --- 2. Shortcuts ---
 if ($NoShortcuts) {
     Write-Host '  Shortcuts: skipped (-NoShortcuts).' -ForegroundColor DarkGray
 } else {
@@ -54,8 +54,8 @@ if ($NoShortcuts) {
     } else {
         $shell = New-Object -ComObject WScript.Shell
         $items = @(
-            @{ File = 'vpngate-sesion.bat'; Name = $script:C.ShortcutSessionName; Desc = 'Abrir = tunel encendido. Cerrar = apagado.' },
-            @{ File = 'desconectar.bat';    Name = $script:C.ShortcutOffName;     Desc = 'Cortar el tunel a mano.' }
+            @{ File = 'vpngate-session.bat'; Name = $script:C.ShortcutSessionName; Desc = 'Open = tunnel on. Close = off.' },
+            @{ File = 'disconnect.bat';     Name = $script:C.ShortcutOffName;     Desc = 'Cut the tunnel by hand.' }
         )
         foreach ($it in $items) {
             $target = Join-Path $PSScriptRoot $it.File
@@ -74,7 +74,7 @@ if ($NoShortcuts) {
     }
 }
 
-# --- 3. Resumen ---
+# --- 3. Summary ---
 Write-Host ''
 Write-Host ("  Profile    : {0}" -f $script:C.ProfileName)
 Write-Host ("  Country    : {0}" -f $script:C.CountryCode)

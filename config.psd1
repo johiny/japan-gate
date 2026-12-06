@@ -1,37 +1,37 @@
-# Japan Gate - configuracion (opcional).
+# Japan Gate - configuration (optional).
 #
-# Este archivo es la unica capa que pisa los valores por defecto de
-# vpngate-lib.ps1. Si lo borras, el proyecto sigue funcionando igual.
-# Las variables de entorno JAPANGATE_PROFILE / JAPANGATE_COUNTRY /
-# JAPANGATE_STATE_DIR / JAPANGATE_API_URL mandan por encima de este archivo.
+# This file is the only layer that overrides the defaults in vpngate-lib.ps1.
+# Delete it and the project keeps working with the built-in values.
+# The JAPANGATE_PROFILE / JAPANGATE_COUNTRY / JAPANGATE_STATE_DIR /
+# JAPANGATE_API_URL environment variables take precedence over this file.
 @{
-    # Nombre del perfil VPN en Windows (Configuracion > Red > VPN).
+    # Name of the VPN profile in Windows (Settings > Network > VPN).
     ProfileName = 'VPN Gate JP'
 
-    # Pais de salida, codigo ISO de 2 letras: JP, KR, TW, TH, SG, US, DE...
+    # Exit country, two-letter ISO code: JP, KR, TW, TH, SG, US, DE...
     CountryCode = 'JP'
 
-    # Cuantos nodos prueba por sesion antes de rendirse.
+    # How many relays to try per session before giving up.
     MaxCandidates = 3
 
-    # Descarta nodos con mas sesiones activas que esto.
+    # Discard relays with more active sessions than this.
     MaxSessions = 200
 
-    # Refresco de la lista de servidores, en minutos.
+    # Refresh interval for the relay list, in minutes.
     CacheMinutes = 10
 
-    # Ritmo del vigilante: sondea cada PollSeconds y revisa el tunel cada
-    # PollSeconds * ReconnectEveryTicks segundos.
+    # Watchdog tempo: polls every PollSeconds and checks the tunnel every
+    # PollSeconds * ReconnectEveryTicks seconds.
     PollSeconds = 2
     ReconnectEveryTicks = 10
     MaxReconnectAttempts = 5
 
-    # Nombre de los accesos directos que crea install.ps1.
-    ShortcutSessionName = 'VPN Gate Japon (ventana)'
-    ShortcutOffName = 'VPN Gate Japon - Apagar'
+    # Names of the shortcuts created by install.ps1.
+    ShortcutSessionName = 'VPN Gate Japan (window)'
+    ShortcutOffName = 'VPN Gate Japan - Turn off'
 
-    # Carpeta de estado (cache de servidores, guardian.log, guardian.pid).
-    # Vacio = junto a los scripts; si esa carpeta no es escribible, usa
+    # State folder (relay cache, guardian.log, guardian.pid).
+    # Empty = next to the scripts; if that folder is not writable it uses
     # %LOCALAPPDATA%\JapanGate.
     StateDir = ''
 }

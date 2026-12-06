@@ -1,11 +1,11 @@
 #Requires -Version 5.1
 <#
-  guardian.ps1 - vigilante de la sesion.
+  guardian.ps1 - session watchdog.
 
-  Se lanza oculto y desacoplado de la consola, asi sobrevive al cierre de la
-  ventana. Vigila el proceso padre por PID + hora de arranque (no por nombre,
-  para no depender de que lo haya lanzado cmd o PowerShell). Mientras la
-  ventana siga abierta mantiene el tunel arriba; cuando desaparece, desconecta.
+  It is launched hidden and detached from the console, so it survives the window
+  closing. It watches the parent process by PID + start time (not by name, so it
+  does not matter whether cmd or PowerShell launched it). While the window stays
+  open it keeps the tunnel up; when the window goes away it disconnects.
 #>
 param(
     [Parameter(Mandatory = $true)][int]$ParentPid,
@@ -19,7 +19,7 @@ param(
 
 $ErrorActionPreference = 'SilentlyContinue'
 
-# Sin dependencias del resto del proyecto: este proceso debe arrancar en frio.
+# No dependencies on the rest of the project: this process must start cold.
 if (-not $StateDir) { $StateDir = $PSScriptRoot }
 $LogFile = Join-Path $StateDir 'guardian.log'
 $PidFile = Join-Path $StateDir 'guardian.pid'

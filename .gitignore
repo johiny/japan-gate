@@ -1,11 +1,11 @@
-# caché de la lista de servidores (se regenera sola)
+# relay list cache (regenerated automatically)
 servers.csv
 
-# bitácora y estado de la sesión
+# session log and state
 guardian.log
 guardian.pid
 
-# ruido de Windows
+# Windows noise
 Thumbs.db
 desktop.ini
 *.tmp
