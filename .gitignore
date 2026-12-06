@@ -1,0 +1,12 @@
+# caché de la lista de servidores (se regenera sola)
+servers.csv
+
+# bitácora y estado de la sesión
+guardian.log
+guardian.pid
+
+# ruido de Windows
+Thumbs.db
+desktop.ini
+*.tmp
+*.log
