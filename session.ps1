@@ -1,12 +1,12 @@
 #Requires -Version 5.1
 <#
-  session.ps1 - sesion "de vida corta".
+  session.ps1 - short-lived session.
 
-  Conecta al pais configurado, lanza un vigilante y se queda viva sosteniendo la
-  ventana: mientras este proceso exista el tunel esta arriba. Al cerrar la
-  ventana (o Ctrl+C) el proceso muere y el vigilante desconecta.
+  Connects to the configured country, starts a watchdog and keeps this process
+  alive: while it runs the tunnel is up. Closing the window (or Ctrl+C) kills the
+  process and the watchdog disconnects.
 
-  Funciona igual lanzada desde el .bat o directamente desde PowerShell.
+  Then it hands the console over to the animated panel in ui.ps1.
 #>
 param(
     [string]$Profile,
@@ -15,6 +15,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'vpngate-lib.ps1')
+. (Join-Path $PSScriptRoot 'ui.ps1')
 
 if ($Profile) { $script:C.ProfileName = $Profile }
 if ($Country) { $script:C.CountryCode  = $Country }
@@ -22,33 +23,37 @@ if ($Country) { $script:C.CountryCode  = $Country }
 Assert-JgWindows
 
 Write-Host ''
-Write-Host ('  Japan Gate - salida por {0}' -f $script:C.CountryCode) -ForegroundColor Cyan
-Write-Host '  ================================' -ForegroundColor DarkCyan
+Write-Host ('  Japan Gate  -  connecting to a {0} exit node' -f $script:C.CountryCode) -ForegroundColor Cyan
 Write-Host ''
 
-# 1. Limpiar cualquier sesion anterior
+# 1. Clean up any previous session
 Stop-JgGuardian
 if ((Get-JgVpnState) -eq 'Connected') {
-    Write-Host '  Desconectando una sesion anterior...' -ForegroundColor DarkGray
+    Write-Host '  Closing the previous tunnel...' -ForegroundColor DarkGray
     Disconnect-JgVpn
     Start-Sleep -Seconds 2
 }
 
-# 2. Elegir y conectar
+# 2. Pick a node and connect
 $candidates = Select-JgServers -Country $script:C.CountryCode
 if (-not $candidates) {
-    Write-Host ('  No hay nodos disponibles para {0} ahora mismo.' -f $script:C.CountryCode) -ForegroundColor Red
+    Write-Host ('  No nodes available for {0} right now.' -f $script:C.CountryCode) -ForegroundColor Red
     exit 1
 }
 
 $connected = $false
+$exitIp = ''
 foreach ($cand in $candidates) {
     try {
-        Write-Host ('  Conectando a {0}  ({1} Mbps, {2} sesiones)...' -f $cand.Host, $cand.SpeedMbs, $cand.Sessions) -ForegroundColor DarkGray
+        Write-Host ('  Connecting to {0}  ({1} Mbps, {2} sessions)...' -f $cand.Host, $cand.SpeedMbs, $cand.Sessions) -ForegroundColor DarkGray
         Connect-JgVpn -ServerHost $cand.Host
-        $info = Get-JgPublicInfo
-        if ($info -and $info.Country -eq $script:C.CountryCode) { $connected = $true; break }
-        Write-Host '  Ese nodo no reporta el pais pedido; probando el siguiente...' -ForegroundColor Yellow
+        $public = Get-JgPublicInfo
+        if ($public -and $public.Country -eq $script:C.CountryCode) {
+            $connected = $true
+            $exitIp = $public.IP
+            break
+        }
+        Write-Host '  That node does not report the requested country; trying the next one...' -ForegroundColor Yellow
     } catch {
         Write-Host ('  ' + $_.Exception.Message) -ForegroundColor Yellow
     }
@@ -56,17 +61,17 @@ foreach ($cand in $candidates) {
 
 if (-not $connected) {
     Write-Host ''
-    Write-Host ('  No logre una salida estable por {0}.' -f $script:C.CountryCode) -ForegroundColor Red
+    Write-Host ('  Could not get a stable {0} exit node.' -f $script:C.CountryCode) -ForegroundColor Red
     exit 1
 }
 
-# 3. Vigilante: vigila ESTE proceso, no la consola que lo hospeda.
+# 3. Watchdog: it watches THIS process, not the console host that spawned it.
 $ownStart     = (Get-Process -Id $PID).StartTime.ToString('yyyyMMddHHmmss')
 $guardianPath = Join-Path $PSScriptRoot 'guardian.ps1'
 
-# Los argumentos van como UNA sola cadena con comillas explicitas: si se pasa un
-# array, Start-Process une por espacios y rompe cualquier valor con espacios
-# (por ejemplo un nombre de perfil como 'VPN Gate JP').
+# Arguments go as ONE string with explicit quotes: an array is joined with
+# spaces by Start-Process and any value containing a space (a profile named
+# 'VPN Gate JP') would arrive split and kill the child.
 $argLine = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -ParentPid {1} -ParentStart "{2}" -Profile "{3}" -StateDir "{4}" -PollSeconds {5} -ReconnectEveryTicks {6} -MaxAttempts {7}' -f `
     $guardianPath, $PID, $ownStart, $script:C.ProfileName, $script:StateDir,
     [int]$script:C.PollSeconds, [int]$script:C.ReconnectEveryTicks, [int]$script:C.MaxReconnectAttempts
@@ -74,26 +79,20 @@ $argLine = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -ParentPid {1} -Paren
 $g = Start-Process -FilePath 'powershell.exe' -ArgumentList $argLine -WindowStyle Hidden -PassThru
 Start-Sleep -Seconds 2
 if (-not (Get-Process -Id $g.Id -ErrorAction SilentlyContinue)) {
-    Write-Host '  El vigilante no arranco: desconecto para no dejar un tunel sin control.' -ForegroundColor Red
+    Write-Host '  The watchdog failed to start: disconnecting instead of leaving an unguarded tunnel.' -ForegroundColor Red
     Disconnect-JgVpn
     exit 1
 }
 $g.Id | Set-Content -LiteralPath $script:PidFile
-Write-Host ''
-Write-Host ('  Vigilante activo (pid {0}).' -f $g.Id) -ForegroundColor DarkGray
 
-# 4. Estado + instrucciones
-Write-Host ''
-Show-JgStatus
-Write-Host ''
-Write-Host '  ---------------------------------------------------------------' -ForegroundColor DarkCyan
-Write-Host '  ESTA VENTANA ES EL INTERRUPTOR.' -ForegroundColor Yellow
-Write-Host '  Dejala abierta (puedes minimizarla) mientras quieras esa salida.' -ForegroundColor Gray
-Write-Host '  Al cerrarla, el VPN se desconecta automaticamente.' -ForegroundColor Gray
-Write-Host '  ---------------------------------------------------------------' -ForegroundColor DarkCyan
-Write-Host ''
-
-# 5. Sostener la ventana (y con ella el tunel)
-while ($true) {
-    Start-Sleep -Seconds 5
+# 4. Hand over to the panel. It never returns: the process itself is the switch.
+$serverAddress = (Get-VpnConnection -Name $script:C.ProfileName).ServerAddress
+$uiInfo = @{
+    Profile = $script:C.ProfileName
+    Country = $script:C.CountryCode
+    Server  = $serverAddress
+    IP      = $exitIp
+    Start   = (Get-Date)
 }
+
+Start-JgUi -Info $uiInfo

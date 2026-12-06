@@ -49,7 +49,7 @@ function Test-ParentAlive {
     return $true
 }
 
-Write-JgLog ("sesion iniciada; vigilando pid $ParentPid; perfil '$Profile'")
+Write-JgLog ("session started; watching pid $ParentPid; profile '$Profile'")
 
 $fails = 0
 $ticks = 0
@@ -59,22 +59,22 @@ while (Test-ParentAlive) {
     $ticks++
     if (($ticks % $every) -eq 0 -and $fails -lt $MaxAttempts) {
         if ((Get-VpnState) -ne 'Connected') {
-            Write-JgLog 'tunel caido -> reintentando'
+            Write-JgLog 'tunnel dropped -> reconnecting'
             & $rasdial $Profile vpn vpn 2>&1 | Out-Null
             Start-Sleep -Seconds 2
             if ((Get-VpnState) -eq 'Connected') {
                 $fails = 0
-                Write-JgLog 'reconectado'
+                Write-JgLog 'reconnected'
             } else {
                 $fails++
-                Write-JgLog ("reintento fallido ({0}/{1})" -f $fails, $MaxAttempts)
+                Write-JgLog ("reconnect attempt failed ({0}/{1})" -f $fails, $MaxAttempts)
             }
         }
     }
 }
 
-Write-JgLog 'la ventana se cerro -> desconectando'
+Write-JgLog 'window closed -> disconnecting'
 & $rasdial $Profile /disconnect 2>&1 | Out-Null
 Start-Sleep -Seconds 1
-Write-JgLog ('estado final: ' + (Get-VpnState))
+Write-JgLog ('final state: ' + (Get-VpnState))
 Remove-Item -LiteralPath $PidFile -ErrorAction SilentlyContinue

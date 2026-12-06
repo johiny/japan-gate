@@ -1,20 +1,21 @@
 # Japan Gate
 
-IP de salida de otro país en Windows, sin instalar software ni pedir permisos de
-administrador: usa el cliente **L2TP/IPsec** que ya trae el sistema y los nodos
-públicos de **VPN Gate** (proyecto académico de la Universidad de Tsukuba).
+Get an exit IP in another country on Windows without installing software or
+asking for administrator rights: it uses the **L2TP/IPsec** client that ships
+with the OS and the public relays of **VPN Gate** (an academic project from the
+University of Tsukuba).
 
-La ventana es el interruptor: **abierta = túnel encendido, cerrada = apagado.**
+The window is the switch: **open = tunnel on, closed = off.**
 
 ---
 
-## Requisitos
+## Requirements
 
-- Windows 10 u 11 (cualquier edición), PowerShell 5.1 o superior.
-- Salida a internet la primera vez (para leer la lista de nodos).
-- Nada más: sin admin, sin drivers, sin instalador.
+- Windows 10 or 11 (any edition), PowerShell 5.1 or newer.
+- Internet access the first time (to fetch the relay list).
+- Nothing else: no admin, no drivers, no installer.
 
-## Instalación
+## Install
 
 ```powershell
 git clone https://github.com/johiny/japan-gate.git
@@ -22,125 +23,136 @@ cd japan-gate
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-`install.ps1` crea el perfil VPN con el nombre de la configuración, elige un nodo
-vivo en ese momento y deja dos accesos directos en el escritorio. Es idempotente:
-si el perfil ya existe, no lo toca.
+`install.ps1` creates the VPN profile using the configured name, picks a relay
+that is alive at that moment and drops two desktop shortcuts. It is idempotent:
+if the profile already exists, it is left alone.
 
-Opciones: `-Profile "<nombre>"` para usar otro perfil, `-NoShortcuts` para no
-tocar el escritorio.
+Options: `-Profile "<name>"` to use another profile, `-NoShortcuts` to keep the
+desktop untouched.
 
-## Uso
+## Usage
 
-| Quiero… | Doble clic | Línea de comandos |
+| Goal | Double-click | Command line |
 |---|---|---|
-| Encender mientras la ventana esté abierta | **VPN Gate Japon (ventana)** | `vpngate-sesion.bat` |
-| Apagar ya | **VPN Gate Japon - Apagar** | `vpngate.bat disconnect` |
-| Conectar sin ventana atada | `conectar.bat` | `vpngate.bat best` |
-| Ver estado + IP pública | — | `vpngate.bat status` |
-| Ver los mejores nodos | — | `vpngate.bat list` |
-| Cambiar de país por una vez | — | `vpngate.bat best KR` |
-| Diagnóstico del entorno | — | `vpngate.bat doctor` |
+| On while the window stays open | **VPN Gate Japon (ventana)** | `vpngate-sesion.bat` |
+| Off right now | **VPN Gate Japon - Apagar** | `vpngate.bat disconnect` |
+| Connect without a window holding it | `conectar.bat` | `vpngate.bat best` |
+| Show state + public IP | — | `vpngate.bat status` |
+| List the best relays | — | `vpngate.bat list` |
+| Change country for one run | — | `vpngate.bat best KR` |
+| Diagnose the environment | — | `vpngate.bat doctor` |
 
-### Modo sesión (recomendado)
+Shortcut names come from the configuration (`ShortcutSessionName`,
+`ShortcutOffName`), so they follow whatever you set there.
 
-`session.ps1` conecta, imprime la IP y se queda viva sosteniendo la ventana.
-Un proceso vigilante (`guardian.ps1`) corre oculto y desacoplado de la consola:
+### Session mode (recommended)
 
-- vigila el **PID + hora de arranque** de la sesión (no el nombre del proceso, así
-  funciona igual lanzada desde el `.bat` o desde PowerShell);
-- si el túnel se cae, lo levanta solo (hasta `MaxReconnectAttempts` seguidos);
-- cuando la sesión desaparece —X, Alt+F4 o Ctrl+C— desconecta el perfil.
+`session.ps1` connects, prints the IP and stays alive to hold the window.
+A watchdog process (`guardian.ps1`) runs hidden and detached from the console:
 
-Todo queda registrado en `guardian.log`.
+- it watches the **PID + start time** of the session (not the process name, so it
+  works the same when launched from the `.bat` or from PowerShell);
+- if the tunnel drops it brings it back (up to `MaxReconnectAttempts` in a row);
+- when the session disappears — X, Alt+F4 or Ctrl+C — it disconnects the profile.
 
-## Configuración
+Everything is logged to `guardian.log`.
 
-Los valores viven en `config.psd1` (opcional: si lo borras, se usan los defaults
-internos). Precedencia: **variable de entorno > config.psd1 > defaults**.
+## Configuration
 
-| Clave | Default | Qué hace |
+Values live in `config.psd1` (optional: delete it and the internal defaults are
+used). Precedence: **environment variable > config.psd1 > defaults**.
+
+| Key | Default | What it does |
 |---|---|---|
-| `ProfileName` | `VPN Gate JP` | Nombre del perfil en Windows |
-| `CountryCode` | `JP` | País de salida (ISO-2: `KR`, `TW`, `US`…) |
-| `HostDomain` | `opengw.net` | Dominio de los nodos |
-| `ApiUrl` | API oficial de VPN Gate | Fuente de la lista |
-| `ApiTimeoutSec` | `45` | Timeout de descarga |
-| `CacheMinutes` | `10` | Vigencia de la lista |
-| `MaxSessions` | `200` | Descarta nodos más saturados |
-| `MaxCandidates` | `3` | Nodos que prueba por sesión |
-| `PollSeconds` | `2` | Ritmo del vigilante |
-| `ReconnectEveryTicks` | `10` | Revisa el túnel cada `Poll × Ticks` |
-| `MaxReconnectAttempts` | `5` | Reintentos antes de rendirse |
-| `FallbackServer` | `public-vpn-1.opengw.net` | Solo si no hay lista al instalar |
-| `ShortcutSessionName` / `ShortcutOffName` | … | Nombres de los atajos |
-| `StateDir` | `''` | Carpeta de estado (vacío = junto a los scripts) |
+| `ProfileName` | `VPN Gate JP` | Name of the Windows VPN profile |
+| `CountryCode` | `JP` | Exit country (ISO-2: `KR`, `TW`, `US`…) |
+| `HostDomain` | `opengw.net` | Domain of the relays |
+| `ApiUrl` | official VPN Gate API | Source of the relay list |
+| `ApiTimeoutSec` | `45` | Download timeout |
+| `CacheMinutes` | `10` | How long the list stays valid |
+| `MaxSessions` | `200` | Discards more crowded relays |
+| `MaxCandidates` | `3` | Relays tried per session |
+| `PollSeconds` | `2` | Watchdog tempo |
+| `ReconnectEveryTicks` | `10` | Checks the tunnel every `Poll x Ticks` |
+| `MaxReconnectAttempts` | `5` | Retries before giving up |
+| `FallbackServer` | `public-vpn-1.opengw.net` | Only when no list is available at install time |
+| `ShortcutSessionName` / `ShortcutOffName` | … | Shortcut names |
+| `StateDir` | `''` | State folder (empty = next to the scripts) |
 
-### Variables de entorno
+### Environment variables
 
-Para no editar archivos (CI, pruebas, portabilidad):
+For setups where editing files is not an option (CI, tests, portability):
 
 ```powershell
-$env:JAPANGATE_PROFILE   = 'Otro Perfil'
+$env:JAPANGATE_PROFILE   = 'Other Profile'
 $env:JAPANGATE_COUNTRY   = 'KR'
-$env:JAPANGATE_STATE_DIR = 'D:\datos\japan-gate'
+$env:JAPANGATE_STATE_DIR = 'D:\data\japan-gate'
 $env:JAPANGATE_API_URL   = 'https://...'
 ```
 
-También se puede pasar el país como argumento: `vpngate.bat list TW`.
+The country can also be passed as an argument: `vpngate.bat list TW`.
 
-## Portabilidad
+## Portability
 
-- **Sin rutas absolutas**: todo se resuelve con `$PSScriptRoot` / `%~dp0`.
-- **Sin nombres ni países fijos** en el código: salen de la configuración.
-- **Carpeta de estado adaptativa**: escribe junto a los scripts si puede; si no
-  (Program Files, unidad de solo lectura), cae a `%LOCALAPPDATA%\JapanGate`.
-- **Rutas con espacios, acentos o UNC**: funciona (probado en
-  `...\Temp\Japan Gate prueba ñ`; los `.bat` usan `pushd`).
-- **Puerto/USB**: copia la carpeta completa y corre; el estado queda junto si la
-  unidad es escribible.
-- Los `.bat` van con CRLF (`.gitattributes`), así que un clon en otra máquina no
-  se rompe por saltos de línea.
+- **No absolute paths**: everything resolves through `$PSScriptRoot` / `%~dp0`.
+- **No hardcoded names or countries** in the code: they come from configuration.
+- **Adaptive state folder**: writes next to the scripts when possible; otherwise
+  (Program Files, read-only drive) it falls back to `%LOCALAPPDATA%\JapanGate`.
+- **Paths with spaces, accents or UNC**: they work (tested in
+  `...\Temp\Japan Gate prueba ñ`; the `.bat` files use `pushd`).
+- **USB stick**: copy the whole folder and run it; state stays next to it when
+  the drive is writable.
+- The `.bat` files are stored with CRLF (`.gitattributes`), so a clone on another
+  machine does not break on line endings.
 
-## Límites (leer)
+## Limits (read this)
 
-- El nodo de salida es la PC de un voluntario: la política Anti-Abuse guarda logs
-  (2 semanas a 3 meses). No es un servicio anónimo.
-- **No** lo uses para banca, tarjetas, compras con datos sensibles ni correo de
-  trabajo.
-- **No hay kill switch**: si el proceso muere de golpe (Administrador de tareas),
-  el túnel puede quedar arriba. Usa el atajo **Apagar** o `vpngate.bat disconnect`.
-- Streaming (Netflix, TVer, ABEMA) bloquea estos rangos. Para el resto — tiendas,
-  juegos, foros, sitios con restricción regional — funciona.
-- La velocidad depende del nodo y de la distancia: desde Sudamérica hacia Japón,
-  del orden de 8 Mbps y ~250 ms de ida y vuelta.
+- The exit relay is a volunteer's PC: the Anti-Abuse policy keeps logs (2 weeks
+  to 3 months). This is not an anonymity service.
+- **Do not** use it for banking, cards, purchases with sensitive data or work
+  email.
+- **There is no kill switch**: if the process is killed abruptly (Task Manager)
+  the tunnel may stay up. Use the **Apagar** shortcut or `vpngate.bat disconnect`.
+- Streaming (Netflix, TVer, ABEMA) blocks these ranges. Everything else — shops,
+  games, forums, region-locked sites — works.
+- Speed depends on the relay and the distance: from South America to Japan it is
+  around 8 Mbps and ~250 ms round trip.
 
-## Verificación rápida
+## Quick verification
 
 ```powershell
-vpngate.bat doctor      # PowerShell, rasdial, perfil, carpeta de estado, API
-vpngate.bat status      # estado + IP pública + país
+vpngate.bat doctor      # PowerShell, rasdial, profile, state folder, API
+vpngate.bat status      # state + public IP + country
 ```
 
-## Estructura
+## Layout
 
 ```
-config.psd1          configuración (opcional)
-install.ps1          perfil VPN + atajos (idempotente)
-vpngate-lib.ps1      núcleo: config, lista de nodos, estado, IP pública
+config.psd1          configuration (optional)
+install.ps1          VPN profile + shortcuts (idempotent)
+vpngate-lib.ps1      core: config, relay list, state, public IP
 vpngate.ps1          CLI: best | connect | disconnect | status | list | doctor
-session.ps1          modo sesión (sostiene la ventana)
-guardian.ps1         vigilante: reconecta y desconecta al cerrar
-vpngate.bat          puerta de entrada a la CLI
-vpngate-sesion.bat   interruptor de sesión
-conectar.bat         atajo de modo manual
-desconectar.bat      atajo de apagado
+session.ps1          session mode (holds the window)
+ui.ps1               animated panel for the session window
+guardian.ps1         watchdog: reconnects and disconnects on close
+vpngate.bat          entry point for the CLI
+vpngate-sesion.bat   session switch
+conectar.bat         manual-mode shortcut
+desconectar.bat      shutdown shortcut
 ```
 
-## Desinstalar
+## Uninstall
 
 ```powershell
-Remove-VpnConnection -Name 'VPN Gate JP' -Force   # usa el nombre de tu config
+Remove-VpnConnection -Name 'VPN Gate JP' -Force   # use your configured name
 ```
 
-Y borra la carpeta del proyecto (y `%LOCALAPPDATA%\JapanGate` si usaste el
-fallback de estado).
+Then delete the project folder (and `%LOCALAPPDATA%\JapanGate` if the state
+fallback was used).
+
+## Artwork credits
+
+The drawing in the session window is **"Nabiki"**, ASCII art by **Dov Sherman**
+(public `alt.ascii-art` archive, 1990s). It is reproduced unmodified, including
+the author's signature; the only variation is the blink, which swaps two
+characters on the eye line and restores them on the next frame.

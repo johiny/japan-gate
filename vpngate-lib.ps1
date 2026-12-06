@@ -35,7 +35,7 @@ function Get-JgConfig {
             $data = Import-PowerShellDataFile -LiteralPath $file -ErrorAction Stop
             if ($data) { $cfg = $data }
         } catch {
-            Write-Warning ('config.psd1 invalido; uso los valores por defecto: ' + $_.Exception.Message)
+            Write-Warning ('config.psd1 is invalid; using defaults: ' + $_.Exception.Message)
         }
     }
     $merged = @{}
@@ -84,7 +84,7 @@ $script:LogFile   = Join-Path $script:StateDir 'guardian.log'
 
 function Assert-JgWindows {
     if (-not (Get-Command rasdial.exe -ErrorAction SilentlyContinue)) {
-        throw 'Japan Gate necesita Windows: no hay rasdial.exe en este sistema.'
+        throw 'Japan Gate needs Windows: rasdial.exe was not found.'
     }
 }
 
@@ -110,21 +110,21 @@ function Get-JgServers {
         if ($age.TotalMinutes -lt [double]$script:C.CacheMinutes) { $fresh = $true }
     }
     if (-not $fresh -or $Force) {
-        if ($env:JAPANGATE_VERBOSE) { Write-Host 'Actualizando lista de servidores...' -ForegroundColor DarkGray }
+        if ($env:JAPANGATE_VERBOSE) { Write-Host 'Refreshing the server list...' -ForegroundColor DarkGray }
         try {
             Invoke-WebRequest -Uri $script:C.ApiUrl -OutFile $script:CacheFile `
                 -UseBasicParsing -TimeoutSec ([int]$script:C.ApiTimeoutSec) -ErrorAction Stop
         } catch {
             if (-not (Test-Path -LiteralPath $script:CacheFile)) {
-                throw ('No pude descargar la lista de servidores: ' + $_.Exception.Message)
+                throw ('Could not download the server list: ' + $_.Exception.Message)
             }
-            Write-Host 'Aviso: no pude actualizar la lista; uso la cache.' -ForegroundColor Yellow
+            Write-Host 'Warning: could not refresh the list; using the cached copy.' -ForegroundColor Yellow
         }
     }
 
     $raw  = Get-Content -LiteralPath $script:CacheFile -Encoding UTF8
     $body = $raw | Where-Object { $_ -notmatch '^\*' -and $_.Trim() -ne '' }
-    if (-not $body -or $body.Count -lt 2) { throw 'La lista de servidores llego vacia o corrupta.' }
+    if (-not $body -or $body.Count -lt 2) { throw 'The server list came back empty or corrupt.' }
     $body[0] = $body[0] -replace '^#', ''
     $all = $body | ConvertFrom-Csv
 
@@ -191,13 +191,13 @@ function Connect-JgVpn {
     param([string]$ServerHost, [string]$Profile)
     if (-not $Profile) { $Profile = $script:C.ProfileName }
     $c = Get-VpnConnection -Name $Profile -ErrorAction SilentlyContinue
-    if (-not $c) { throw "No existe el perfil VPN '$Profile'. Corre install.ps1 primero." }
+    if (-not $c) { throw "VPN profile '$Profile' does not exist. Run install.ps1 first." }
     if ($c.ConnectionStatus -eq 'Connected') { Disconnect-JgVpn -Profile $Profile; Start-Sleep -Seconds 2 }
     if ($ServerHost -and $c.ServerAddress -ne $ServerHost) {
         Set-VpnConnection -Name $Profile -ServerAddress $ServerHost -ErrorAction Stop
     }
     $out = & (Get-JgRasdial) $Profile vpn vpn 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "Fallo la conexion a '$ServerHost' (rasdial $LASTEXITCODE)." }
+    if ($LASTEXITCODE -ne 0) { throw "Connection to '$ServerHost' failed (rasdial $LASTEXITCODE)." }
     Start-Sleep -Seconds 3
 }
 
@@ -206,18 +206,18 @@ function Show-JgStatus {
     if (-not $Profile) { $Profile = $script:C.ProfileName }
     $c = Get-VpnConnection -Name $Profile -ErrorAction SilentlyContinue
     if (-not $c) {
-        Write-Host ("Perfil    : {0}  (no existe; corre install.ps1)" -f $Profile) -ForegroundColor Red
+        Write-Host ("Profile   : {0}  (missing; run install.ps1)" -f $Profile) -ForegroundColor Red
         return
     }
     $color = 'DarkGray'; if ($c.ConnectionStatus -eq 'Connected') { $color = 'Green' }
-    Write-Host ("Perfil    : {0}" -f $Profile)
-    Write-Host ("Servidor  : {0}" -f $c.ServerAddress)
-    Write-Host ("Estado    : {0}" -f $c.ConnectionStatus) -ForegroundColor $color
+    Write-Host ("Profile   : {0}" -f $Profile)
+    Write-Host ("Server    : {0}" -f $c.ServerAddress)
+    Write-Host ("State     : {0}" -f $c.ConnectionStatus) -ForegroundColor $color
     $info = Get-JgPublicInfo
     if ($info) {
-        Write-Host ("IP publica: {0}  pais={1}  ciudad={2}" -f $info.IP, $info.Country, $info.City) -ForegroundColor Cyan
+        Write-Host ("Public IP : {0}  country={1}  city={2}" -f $info.IP, $info.Country, $info.City) -ForegroundColor Cyan
     } else {
-        Write-Host 'IP publica: no disponible (sin salida a internet)' -ForegroundColor Yellow
+        Write-Host 'Public IP : unavailable (no internet egress)' -ForegroundColor Yellow
     }
 }
 
