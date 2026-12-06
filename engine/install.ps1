@@ -38,9 +38,13 @@ if ($existing) {
     }
     if (-not $server) { $server = $script:C.FallbackServer }
 
+    # Keep 'Optional': it only concerns the PPP layer (MPPE), which L2TP never
+    # uses - confidentiality comes from IPsec ESP. Setting it to NoEncryption
+    # breaks L2TP outright (rasdial 789), so the warning this prints on every
+    # connect is expected and harmless.
     Add-VpnConnection -Name $script:C.ProfileName -ServerAddress $server `
         -TunnelType L2tp -L2tpPsk 'vpn' -AuthenticationMethod Pap `
-        -EncryptionLevel Optional -Force -RememberCredential | Out-Null
+        -EncryptionLevel Optional -Force -RememberCredential -WarningAction SilentlyContinue | Out-Null
     Write-Host ("  Profile created: {0} -> {1} (L2TP, user/pass/PSK 'vpn')" -f $script:C.ProfileName, $server) -ForegroundColor Green
 }
 
@@ -53,19 +57,19 @@ if ($NoShortcuts) {
         Write-Host '  No desktop folder: shortcuts skipped.' -ForegroundColor Yellow
     } else {
         $shell = New-Object -ComObject WScript.Shell
+        $root  = Split-Path -Parent $PSScriptRoot
         $items = @(
-            @{ File = 'vpngate-session.bat'; Name = $script:C.ShortcutSessionName; Desc = 'Open = tunnel on. Close = off.' },
-            @{ File = 'disconnect.bat';     Name = $script:C.ShortcutOffName;     Desc = 'Cut the tunnel by hand.' }
+            @{ Target = (Join-Path $root 'japangate.bat');           Name = $script:C.ShortcutSessionName; Desc = 'Open = tunnel on. Close = off.' },
+            @{ Target = (Join-Path $PSScriptRoot 'disconnect.bat'); Name = $script:C.ShortcutOffName;     Desc = 'Cut the tunnel by hand.' }
         )
         foreach ($it in $items) {
-            $target = Join-Path $PSScriptRoot $it.File
-            if (-not (Test-Path -LiteralPath $target)) {
-                Write-Host ("  Missing {0}, shortcut skipped." -f $it.File) -ForegroundColor Yellow
+            if (-not (Test-Path -LiteralPath $it.Target)) {
+                Write-Host ("  Missing {0}, shortcut skipped." -f (Split-Path -Leaf $it.Target)) -ForegroundColor Yellow
                 continue
             }
             $lnk = $shell.CreateShortcut((Join-Path $desktop ($it.Name + '.lnk')))
-            $lnk.TargetPath       = $target
-            $lnk.WorkingDirectory = $PSScriptRoot
+            $lnk.TargetPath       = $it.Target
+            $lnk.WorkingDirectory = $root
             $lnk.IconLocation     = '%SystemRoot%\System32\shell32.dll,13'
             $lnk.Description      = $it.Desc
             $lnk.Save()
@@ -79,6 +83,6 @@ Write-Host ''
 Write-Host ("  Profile    : {0}" -f $script:C.ProfileName)
 Write-Host ("  Country    : {0}" -f $script:C.CountryCode)
 Write-Host ("  State dir  : {0}" -f $script:StateDir)
-Write-Host '  Next       : double-click the session shortcut and keep the window open.' -ForegroundColor Cyan
-Write-Host '  Diagnostics: vpngate.bat doctor' -ForegroundColor Gray
+Write-Host '  Next       : double-click japangate.bat (or the shortcut) and keep the window open.' -ForegroundColor Cyan
+Write-Host '  Diagnostics: engine\vpngate.bat doctor' -ForegroundColor Gray
 Write-Host ''

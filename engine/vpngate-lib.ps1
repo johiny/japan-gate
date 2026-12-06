@@ -22,8 +22,8 @@ $script:Defaults = [ordered]@{
     ReconnectEveryTicks  = 10                                # * PollSeconds = 20 s
     MaxReconnectAttempts = 5
     FallbackServer       = 'public-vpn-1.opengw.net'         # only if the API is down at install time
-    ShortcutSessionName  = 'VPN Gate Japan (window)'
-    ShortcutOffName      = 'VPN Gate Japan - Turn off'
+    ShortcutSessionName  = 'Japan Gate'
+    ShortcutOffName      = 'Japan Gate - Turn off'
     StateDir             = ''                                # empty = next to the scripts or LOCALAPPDATA
 }
 
@@ -151,9 +151,21 @@ function Select-JgServers {
     param([string]$Country, [int]$Max)
     if (-not $Max) { $Max = [int]$script:C.MaxCandidates }
     $maxSessions = [int]$script:C.MaxSessions
-    $list = Get-JgServers -Country $Country -Force
-    $best = $list | Where-Object { $_.Sessions -lt $maxSessions -and $_.Log -eq '2weeks' } | Select-Object -First $Max
-    if (-not $best) { $best = $list | Select-Object -First $Max }
+    # Use the cache while it is fresh (CacheMinutes); a stale list only costs a
+    # download, a needless download costs ~1.3 MB on every single start.
+    $list = Get-JgServers -Country $Country
+    $pick = {
+        param($src)
+        $b = $src | Where-Object { $_.Sessions -lt $maxSessions -and $_.Log -eq '2weeks' } | Select-Object -First $Max
+        if (-not $b) { $b = $src | Select-Object -First $Max }
+        return $b
+    }
+    $best = & $pick $list
+    if (-not $best) {
+        # Nothing usable in the cache: refresh once and try again.
+        $list = Get-JgServers -Country $Country -Force
+        $best = & $pick $list
+    }
     return $best
 }
 
@@ -195,7 +207,10 @@ function Connect-JgVpn {
     if (-not $c) { throw "VPN profile '$Profile' does not exist. Run install.ps1 first." }
     if ($c.ConnectionStatus -eq 'Connected') { Disconnect-JgVpn -Profile $Profile; Start-Sleep -Seconds 2 }
     if ($ServerHost -and $c.ServerAddress -ne $ServerHost) {
-        Set-VpnConnection -Name $Profile -ServerAddress $ServerHost -ErrorAction Stop
+        # -WarningAction SilentlyContinue: Windows warns that PAP cannot do MPPE
+        # at the PPP layer. L2TP is encrypted by IPsec ESP, and forcing
+        # NoEncryption to hide the warning breaks the tunnel (rasdial 789).
+        Set-VpnConnection -Name $Profile -ServerAddress $ServerHost -WarningAction SilentlyContinue -ErrorAction Stop
     }
     $out = & (Get-JgRasdial) $Profile vpn vpn 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Connection to '$ServerHost' failed (rasdial $LASTEXITCODE)." }
@@ -223,6 +238,22 @@ function Show-JgStatus {
 }
 
 # --------------------------- watchdog ---------------------------
+
+function Stop-JgSessionWindow {
+    <# Closes the session window of a running Japan Gate, if there is one. #>
+    $pidPath = Join-Path $script:StateDir 'session.pid'
+    if (-not (Test-Path -LiteralPath $pidPath)) { return }
+    $raw = Get-Content -LiteralPath $pidPath -ErrorAction SilentlyContinue | Select-Object -First 1
+    $target = 0
+    if ([int]::TryParse($raw, [ref]$target) -and $target -gt 0) {
+        $proc = Get-Process -Id $target -ErrorAction SilentlyContinue
+        if ($proc -and $proc.ProcessName -eq 'powershell') {
+            Stop-Process -Id $target -Force -ErrorAction SilentlyContinue
+            Write-Host 'Session window closed.' -ForegroundColor DarkGray
+        }
+    }
+    Remove-Item -LiteralPath $pidPath -Force -ErrorAction SilentlyContinue
+}
 
 function Stop-JgGuardian {
     if (Test-Path -LiteralPath $script:PidFile) {

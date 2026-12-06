@@ -27,8 +27,8 @@
     MaxReconnectAttempts = 5
 
     # Names of the shortcuts created by install.ps1.
-    ShortcutSessionName = 'VPN Gate Japan (window)'
-    ShortcutOffName = 'VPN Gate Japan - Turn off'
+    ShortcutSessionName = 'Japan Gate'
+    ShortcutOffName = 'Japan Gate - Turn off'
 
     # State folder (relay cache, guardian.log, guardian.pid).
     # Empty = next to the scripts; if that folder is not writable it uses

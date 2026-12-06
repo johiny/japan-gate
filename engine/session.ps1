@@ -22,9 +22,20 @@ if ($Country) { $script:C.CountryCode  = $Country }
 
 Assert-JgWindows
 
+# First run (or a wiped profile): set everything up without asking anything.
+$profileExists = Get-VpnConnection -Name $script:C.ProfileName -ErrorAction SilentlyContinue
+if (-not $profileExists) {
+    Write-Host '  First run: creating the VPN profile and the shortcuts...' -ForegroundColor Yellow
+    & (Join-Path $PSScriptRoot 'install.ps1')
+    Write-Host ''
+}
+
 Write-Host ''
 Write-Host ('  Japan Gate  -  connecting to a {0} exit node' -f $script:C.CountryCode) -ForegroundColor Cyan
 Write-Host ''
+
+# 0. Publish our pid so `disconnect` can close this window later.
+Set-Content -LiteralPath (Join-Path $script:StateDir 'session.pid') -Value $PID -Encoding ASCII
 
 # 1. Clean up any previous session
 Stop-JgGuardian

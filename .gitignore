@@ -4,6 +4,7 @@ servers.csv
 # session log and state
 guardian.log
 guardian.pid
+session.pid
 
 # Windows noise
 Thumbs.db

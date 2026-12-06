@@ -4,38 +4,35 @@ A country exit IP on Windows with no install and no admin: it creates a native
 L2TP/IPsec profile pointing at a public **VPN Gate** relay (University of
 Tsukuba). The window is the switch: **open = tunnel on, close = off.**
 
+One file to double-click. Everything else waits inside `engine\`.
+
 ## Quick guide
 
-```powershell
-git clone https://github.com/johiny/japan-gate.git
-cd japan-gate
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-```
+1. Download or clone this folder anywhere (USB stick works too).
+2. Double-click **`japangate.bat`**. The first run creates the VPN profile and the
+   desktop shortcuts by itself; no admin, no questions.
+3. The window comes up with the panel: state, country, server, exit IP, uptime.
+   **Leave it open while you browse.**
+4. Close the window and the tunnel goes down within a couple of seconds.
 
-1. Double-click **VPN Gate Japan (window)**. The tunnel comes up and the panel
-   shows state, country, server, exit IP and uptime.
-2. Leave that window open while you browse. Close it and the watchdog disconnects
-   within a couple of seconds.
-3. Need it off right now? **VPN Gate Japan - Turn off**.
-4. Check where you are: `vpngate.bat status`.
-5. Something looks broken: `vpngate.bat doctor`.
-
-CLI: `vpngate.bat best | connect | disconnect | status | list | doctor`.
-Append a country to try another exit: `vpngate.bat best KR`.
+Stuck connection? Double-click **Japan Gate - Turn off** (or `engine\disconnect.bat`).
+Check where you are: `engine\vpngate.bat status`. Something broken:
+`engine\vpngate.bat doctor`.
 
 ## How it works
 
-- `session.ps1` picks the best relay for the configured country, connects and
-  stays alive; `guardian.ps1` runs hidden, reconnects if the tunnel drops and
+- `japangate.bat` calls `engine\session.ps1`, which picks the best relay for the
+  configured country, connects and stays alive holding the window.
+- `engine\guardian.ps1` runs hidden: it reconnects if the tunnel drops and
   disconnects when the window goes away.
-- State (relay cache, `guardian.log`) stays next to the scripts, or in
+- `engine\ui.ps1` draws the panel. `engine\vpngate-lib.ps1` is the shared core
+  (config, relay list, rasdial, public IP).
+- State (relay cache, `guardian.log`) stays in `engine\`, or in
   `%LOCALAPPDATA%\JapanGate` when that folder is read-only.
-- Nothing is hardcoded: profile name, country, API and paths come from
-  `config.psd1` or `JAPANGATE_*` environment variables.
 
 ## Configuration
 
-`config.psd1` is optional. Precedence: **env var > file > defaults**.
+`engine\config.psd1` is optional. Precedence: **env var > file > defaults**.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -44,11 +41,26 @@ Append a country to try another exit: `vpngate.bat best KR`.
 | `CacheMinutes` | `10` | Relay list freshness |
 | `MaxCandidates` | `3` | Relays tried per session |
 | `MaxReconnectAttempts` | `5` | Retries before giving up |
-| `StateDir` | `''` | State folder (empty = next to the scripts) |
+| `StateDir` | `''` | State folder (empty = `engine\`) |
 
 ```powershell
 $env:JAPANGATE_COUNTRY = 'KR'    # also PROFILE, STATE_DIR, API_URL
 ```
+
+## About the encryption warning
+
+`install.ps1` and every node switch may print:
+
+> the currently selected encryption level requires EAP or MS-CHAPv2 ... data
+> encryption will not occur for Pap or Chap
+
+That is about **MPPE**, the PPP-layer cipher, which needs EAP/MS-CHAPv2 and
+VPN Gate does not offer (it uses PAP). The tunnel itself is encrypted by
+**IPsec ESP** — Windows will not bring L2TP up without a successful IPsec
+association (you would get rasdial 789). Forcing `NoEncryption` to silence the
+warning breaks the tunnel, so the profile stays on `Optional` and the message is
+suppressed in the console. The PSK is public (`vpn`), so this protects against a
+passive sniffer but not against the relay operator: no banking through it.
 
 ## Limits
 
@@ -62,10 +74,17 @@ $env:JAPANGATE_COUNTRY = 'KR'    # also PROFILE, STATE_DIR, API_URL
 ## Files
 
 ```
-install.ps1      profile + shortcuts     session.ps1     session mode
-vpngate.ps1      CLI                     guardian.ps1    watchdog
-vpngate-lib.ps1  core                    ui.ps1          panel + art
-*.bat            entry points (cli, session, connect, disconnect)
+japangate.bat        double-click this. Nothing else.
+engine\
+  session.ps1        connect + hold the window
+  guardian.ps1       watchdog: reconnect / disconnect on close
+  ui.ps1             animated panel and artwork
+  vpngate-lib.ps1    core: config, relay list, rasdial, IP
+  vpngate.ps1        CLI (status, list, doctor, best, disconnect)
+  install.ps1        profile + shortcuts (called on first run)
+  disconnect.bat     cut the tunnel by hand
+  vpngate.bat        CLI entry point
+  config.psd1        optional settings
 ```
 
 ## Uninstall

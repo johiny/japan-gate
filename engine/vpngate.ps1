@@ -82,6 +82,7 @@ switch ($Action) {
     'doctor'   { Show-Doctor }
     'disconnect' {
         Stop-JgGuardian
+        Stop-JgSessionWindow
         Disconnect-JgVpn
         Write-Host 'Disconnected.' -ForegroundColor Yellow
         Show-JgStatus
