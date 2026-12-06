@@ -6,6 +6,8 @@ Tsukuba). The window is the switch: **open = tunnel on, close = off.**
 
 One file to double-click. Everything else waits inside `engine\`.
 
+![Japan Gate session window: ASCII art on the left, state/country/server/exit IP/uptime on the right](docs/screenshot.png)
+
 ## Quick guide
 
 1. Download or clone this folder anywhere (USB stick works too).
