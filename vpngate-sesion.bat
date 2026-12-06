@@ -1,18 +1,15 @@
 @echo off
 chcp 65001 >nul
-title VPN Gate Japon - sesion activa
-cd /d "%~dp0"
+title Japan Gate - sesion
+pushd "%~dp0"
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0session.ps1"
-if errorlevel 1 (
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0session.ps1" %*
+set "RC=%ERRORLEVEL%"
+if not "%RC%"=="0" (
     echo.
-    echo La sesion no arranco. Revisa con: vpngate.bat status
+    echo La sesion termino con codigo %RC%. Detalle con: vpngate.bat doctor
     echo.
     pause
-    exit /b 1
 )
-
-rem Ventana viva = VPN encendido. Salir de este bucle = desconectar.
-:keepalive
-timeout /t 5 /nobreak >nul 2>&1
-goto keepalive
+popd
+exit /b %RC%

@@ -1,12 +1,20 @@
-# VPN Gate — IP de Japón (Windows)
+# Japan Gate
 
-Conjunto listo para conectarse a los servidores públicos de **VPN Gate** (proyecto
-académico de la Universidad de Tsukuba) y salir a internet con IP japonesa.
+IP de salida de otro país en Windows, sin instalar software ni pedir permisos de
+administrador: usa el cliente **L2TP/IPsec** que ya trae el sistema y los nodos
+públicos de **VPN Gate** (proyecto académico de la Universidad de Tsukuba).
 
-Sin instalar software de terceros: usa el cliente L2TP que ya trae Windows.
-No requiere permisos de administrador.
+La ventana es el interruptor: **abierta = túnel encendido, cerrada = apagado.**
 
-## Instalación en un equipo nuevo
+---
+
+## Requisitos
+
+- Windows 10 u 11 (cualquier edición), PowerShell 5.1 o superior.
+- Salida a internet la primera vez (para leer la lista de nodos).
+- Nada más: sin admin, sin drivers, sin instalador.
+
+## Instalación
 
 ```powershell
 git clone https://github.com/johiny/japan-gate.git
@@ -14,94 +22,125 @@ cd japan-gate
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-`install.ps1` crea el perfil VPN `VPN Gate JP` y los dos atajos del escritorio.
-Es idempotente: si el perfil ya existe, no lo toca.
+`install.ps1` crea el perfil VPN con el nombre de la configuración, elige un nodo
+vivo en ese momento y deja dos accesos directos en el escritorio. Es idempotente:
+si el perfil ya existe, no lo toca.
 
-## Modo sesión — el interruptor es la ventana ⭐
+Opciones: `-Profile "<nombre>"` para usar otro perfil, `-NoShortcuts` para no
+tocar el escritorio.
 
-Doble clic en **VPN Gate Japon (ventana)** (escritorio) o en `vpngate-sesion.bat`.
+## Uso
 
-- Se abre una consola negra, conecta al mejor nodo JP y muestra la IP.
-- **Mientras la ventana exista, el VPN está encendido.** Puedes minimizarla.
-- **Al cerrarla, se desconecta solo** (2 segundos, vía el vigilante `guardian.ps1`).
-- Si el túnel se cae estando abierta, el vigilante lo levanta solo (hasta 5
-  reintentos seguidos) y lo anota en `guardian.log`.
-- Si quieres cortar ya: doble clic en **VPN Gate Japon - Apagar**.
-
-Cómo funciona: `session.ps1` conecta y lanza un proceso oculto y desacoplado de
-la consola que vigila el PID de la ventana. Cuando ese proceso desaparece
-—cierre normal, botón X o Ctrl+C— desconecta el perfil.
-
-## Modo manual (el VPN queda hasta que lo apagues)
-
-Cierra la ventana de sesión primero, o `disconnect` mata al vigilante.
-
-| Acción | Forma rápida | Línea de comandos |
+| Quiero… | Doble clic | Línea de comandos |
 |---|---|---|
-| Conectar al mejor servidor JP ahora | `conectar.bat` | `vpngate.bat best` |
-| Reconectar al servidor ya elegido | — | `vpngate.bat connect` |
-| Desconectar | `desconectar.bat` | `vpngate.bat disconnect` |
+| Encender mientras la ventana esté abierta | **VPN Gate Japon (ventana)** | `vpngate-sesion.bat` |
+| Apagar ya | **VPN Gate Japon - Apagar** | `vpngate.bat disconnect` |
+| Conectar sin ventana atada | `conectar.bat` | `vpngate.bat best` |
 | Ver estado + IP pública | — | `vpngate.bat status` |
-| Ver los mejores servidores JP del momento | — | `vpngate.bat list` |
+| Ver los mejores nodos | — | `vpngate.bat list` |
+| Cambiar de país por una vez | — | `vpngate.bat best KR` |
+| Diagnóstico del entorno | — | `vpngate.bat doctor` |
 
-`best` descarga la lista oficial, filtra Japón, ordena por puntaje de calidad,
-evita nodos con más de 200 sesiones y prueba hasta 3 candidatos hasta que la
-salida reporte país `JP`.
+### Modo sesión (recomendado)
 
-## Qué hay aquí
+`session.ps1` conecta, imprime la IP y se queda viva sosteniendo la ventana.
+Un proceso vigilante (`guardian.ps1`) corre oculto y desacoplado de la consola:
 
-- `vpngate-sesion.bat` — el interruptor: abre la sesión y la mantiene viva.
-- `install.ps1` — deja el perfil VPN y los atajos en un equipo nuevo (idempotente).
-- `session.ps1` — conecta (probando hasta 3 nodos JP) y lanza el vigilante.
-- `guardian.ps1` — vigilante oculto: reconecta si cae y desconecta al cerrar la ventana.
-- `vpngate-lib.ps1` — funciones compartidas (lista de servidores, estado, IP pública).
-- `vpngate.ps1` + `vpngate.bat` — modo manual con acciones `best|connect|disconnect|status|list`.
-- `conectar.bat` / `desconectar.bat` — atajos del modo manual.
-- `servers.csv` — caché de la lista (se refresca sola cada 10 min).
-- `guardian.log` — bitácora: cuándo arrancó, si reconectó, cuándo cerró. Útil para depurar.
+- vigila el **PID + hora de arranque** de la sesión (no el nombre del proceso, así
+  funciona igual lanzada desde el `.bat` o desde PowerShell);
+- si el túnel se cae, lo levanta solo (hasta `MaxReconnectAttempts` seguidos);
+- cuando la sesión desaparece —X, Alt+F4 o Ctrl+C— desconecta el perfil.
 
-## El perfil de Windows
+Todo queda registrado en `guardian.log`.
 
-Se creó un perfil VPN nativo llamado **VPN Gate JP**:
+## Configuración
 
-```
-Tipo        : L2TP/IPsec
-Usuario     : vpn
-Contraseña  : vpn
-Clave PSK   : vpn
-Servidor    : se reescribe con el mejor nodo JP disponible
-```
+Los valores viven en `config.psd1` (opcional: si lo borras, se usan los defaults
+internos). Precedencia: **variable de entorno > config.psd1 > defaults**.
 
-Es un perfil **de usuario**: no requiere permisos de administrador ni instalar
-software de terceros. Windows ya trae el cliente L2TP.
+| Clave | Default | Qué hace |
+|---|---|---|
+| `ProfileName` | `VPN Gate JP` | Nombre del perfil en Windows |
+| `CountryCode` | `JP` | País de salida (ISO-2: `KR`, `TW`, `US`…) |
+| `HostDomain` | `opengw.net` | Dominio de los nodos |
+| `ApiUrl` | API oficial de VPN Gate | Fuente de la lista |
+| `ApiTimeoutSec` | `45` | Timeout de descarga |
+| `CacheMinutes` | `10` | Vigencia de la lista |
+| `MaxSessions` | `200` | Descarta nodos más saturados |
+| `MaxCandidates` | `3` | Nodos que prueba por sesión |
+| `PollSeconds` | `2` | Ritmo del vigilante |
+| `ReconnectEveryTicks` | `10` | Revisa el túnel cada `Poll × Ticks` |
+| `MaxReconnectAttempts` | `5` | Reintentos antes de rendirse |
+| `FallbackServer` | `public-vpn-1.opengw.net` | Solo si no hay lista al instalar |
+| `ShortcutSessionName` / `ShortcutOffName` | … | Nombres de los atajos |
+| `StateDir` | `''` | Carpeta de estado (vacío = junto a los scripts) |
 
-Para borrarlo por completo:
+### Variables de entorno
+
+Para no editar archivos (CI, pruebas, portabilidad):
 
 ```powershell
-Remove-VpnConnection -Name 'VPN Gate JP' -Force
+$env:JAPANGATE_PROFILE   = 'Otro Perfil'
+$env:JAPANGATE_COUNTRY   = 'KR'
+$env:JAPANGATE_STATE_DIR = 'D:\datos\japan-gate'
+$env:JAPANGATE_API_URL   = 'https://...'
 ```
 
-## Advertencias importantes (leer)
+También se puede pasar el país como argumento: `vpngate.bat list TW`.
 
-- **El nodo de salida es la PC de un voluntario.** La política Anti-Abuse de
-  VPN Gate registra logs (2 semanas a 3 meses). No es un servicio anónimo.
-- **No lo uses para banca, tarjetas, compras ni logins de trabajo.** Solo
-  navegación y contenido. HTTPS protege el transporte, pero el extremo es de
-  terceros.
-- **No hay kill switch.** Si el túnel se cae, el tráfico vuelve a tu IP real sin
-  avisar. Verifica con `vpngate.bat status` si dudas.
-- **Streaming bloqueado.** Netflix JP, TVer, ABEMA y similares detectan estos
-  rangos. Para Pixiv, Yahoo Japan, Amazon JP, NicoNico, juegos y tiendas funciona.
-- **Velocidad variable.** Medido desde Ecuador: ~8 Mbps y ~250 ms de RTT. Depende
-  del nodo; si va lento, `vpngate.bat best` rota a otro.
-- Windows muestra la advertencia "Data encryption will not occur for Pap or Chap":
-  es esperada en L2TP con PAP; el cifrado real lo aporta IPsec (ESP).
+## Portabilidad
+
+- **Sin rutas absolutas**: todo se resuelve con `$PSScriptRoot` / `%~dp0`.
+- **Sin nombres ni países fijos** en el código: salen de la configuración.
+- **Carpeta de estado adaptativa**: escribe junto a los scripts si puede; si no
+  (Program Files, unidad de solo lectura), cae a `%LOCALAPPDATA%\JapanGate`.
+- **Rutas con espacios, acentos o UNC**: funciona (probado en
+  `...\Temp\Japan Gate prueba ñ`; los `.bat` usan `pushd`).
+- **Puerto/USB**: copia la carpeta completa y corre; el estado queda junto si la
+  unidad es escribible.
+- Los `.bat` van con CRLF (`.gitattributes`), así que un clon en otra máquina no
+  se rompe por saltos de línea.
+
+## Límites (leer)
+
+- El nodo de salida es la PC de un voluntario: la política Anti-Abuse guarda logs
+  (2 semanas a 3 meses). No es un servicio anónimo.
+- **No** lo uses para banca, tarjetas, compras con datos sensibles ni correo de
+  trabajo.
+- **No hay kill switch**: si el proceso muere de golpe (Administrador de tareas),
+  el túnel puede quedar arriba. Usa el atajo **Apagar** o `vpngate.bat disconnect`.
+- Streaming (Netflix, TVer, ABEMA) bloquea estos rangos. Para el resto — tiendas,
+  juegos, foros, sitios con restricción regional — funciona.
+- La velocidad depende del nodo y de la distancia: desde Sudamérica hacia Japón,
+  del orden de 8 Mbps y ~250 ms de ida y vuelta.
 
 ## Verificación rápida
 
-```bash
-vpngate.bat status
-# Perfil   : VPN Gate JP
-# Estado   : Connected
-# IP publica: 219.100.37.x  pais=JP
+```powershell
+vpngate.bat doctor      # PowerShell, rasdial, perfil, carpeta de estado, API
+vpngate.bat status      # estado + IP pública + país
 ```
+
+## Estructura
+
+```
+config.psd1          configuración (opcional)
+install.ps1          perfil VPN + atajos (idempotente)
+vpngate-lib.ps1      núcleo: config, lista de nodos, estado, IP pública
+vpngate.ps1          CLI: best | connect | disconnect | status | list | doctor
+session.ps1          modo sesión (sostiene la ventana)
+guardian.ps1         vigilante: reconecta y desconecta al cerrar
+vpngate.bat          puerta de entrada a la CLI
+vpngate-sesion.bat   interruptor de sesión
+conectar.bat         atajo de modo manual
+desconectar.bat      atajo de apagado
+```
+
+## Desinstalar
+
+```powershell
+Remove-VpnConnection -Name 'VPN Gate JP' -Force   # usa el nombre de tu config
+```
+
+Y borra la carpeta del proyecto (y `%LOCALAPPDATA%\JapanGate` si usaste el
+fallback de estado).

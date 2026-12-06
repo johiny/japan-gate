@@ -1,69 +1,80 @@
+#Requires -Version 5.1
 <#
   guardian.ps1 - vigilante de la sesion.
-  Se lanza oculto y desacoplado de la consola: sobrevive al cierre de la ventana.
-  Cuando el proceso padre (la ventana de cmd) desaparece, desconecta el VPN.
+
+  Se lanza oculto y desacoplado de la consola, asi sobrevive al cierre de la
+  ventana. Vigila el proceso padre por PID + hora de arranque (no por nombre,
+  para no depender de que lo haya lanzado cmd o PowerShell). Mientras la
+  ventana siga abierta mantiene el tunel arriba; cuando desaparece, desconecta.
 #>
 param(
     [Parameter(Mandatory = $true)][int]$ParentPid,
-    [Parameter(Mandatory = $true)][string]$ParentStart
+    [string]$ParentStart = '',
+    [string]$Profile = '',
+    [string]$StateDir = '',
+    [int]$PollSeconds = 2,
+    [int]$ReconnectEveryTicks = 10,
+    [int]$MaxAttempts = 5
 )
 
 $ErrorActionPreference = 'SilentlyContinue'
-$Profile = 'VPN Gate JP'
-$Log     = Join-Path $PSScriptRoot 'guardian.log'
 
-function Write-GuardianLog {
+# Sin dependencias del resto del proyecto: este proceso debe arrancar en frio.
+if (-not $StateDir) { $StateDir = $PSScriptRoot }
+$LogFile = Join-Path $StateDir 'guardian.log'
+$PidFile = Join-Path $StateDir 'guardian.pid'
+
+$rasdial = Join-Path $env:SystemRoot 'System32\rasdial.exe'
+if (-not (Test-Path -LiteralPath $rasdial)) { $rasdial = 'rasdial.exe' }
+
+function Write-JgLog {
     param([string]$Text)
-    $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text
-    Add-Content -Path $Log -Value $line -Encoding UTF8
+    try {
+        Add-Content -LiteralPath $LogFile -Value ('{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text) -Encoding UTF8
+    } catch { }
 }
 
-function Test-ParentAlive {
-    $p = Get-Process -Id $ParentPid -ErrorAction SilentlyContinue
-    if (-not $p) { return $false }
-    if ($p.ProcessName -notlike 'cmd*') { return $false }
-    if ($ParentStart) {
-        $start = $p.StartTime.ToString('yyyyMMddHHmmss')
-        if ($start -ne $ParentStart) { return $false }
-    }
-    return $true
-}
-
-Write-GuardianLog ("sesion iniciada; vigilando pid $ParentPid")
-
-function Get-State {
+function Get-VpnState {
     $v = Get-VpnConnection -Name $Profile -ErrorAction SilentlyContinue
     if (-not $v) { return 'Missing' }
     return $v.ConnectionStatus
 }
 
-# Sondeo cada 2 s mientras la ventana siga abierta.
-# Cada ~20 s verifica que el tunel siga arriba y lo levanta si se cayo.
+function Test-ParentAlive {
+    $p = Get-Process -Id $ParentPid -ErrorAction SilentlyContinue
+    if (-not $p) { return $false }
+    if ($ParentStart) {
+        if ($p.StartTime.ToString('yyyyMMddHHmmss') -ne $ParentStart) { return $false }
+    }
+    return $true
+}
+
+Write-JgLog ("sesion iniciada; vigilando pid $ParentPid; perfil '$Profile'")
+
 $fails = 0
 $ticks = 0
+$every = [Math]::Max(1, $ReconnectEveryTicks)
 while (Test-ParentAlive) {
-    Start-Sleep -Seconds 2
+    Start-Sleep -Seconds ([Math]::Max(1, $PollSeconds))
     $ticks++
-    if (($ticks % 10) -eq 0 -and $fails -lt 5) {
-        if ((Get-State) -ne 'Connected') {
-            Write-GuardianLog 'tunel caido -> reintentando'
-            & rasdial.exe $Profile vpn vpn 2>&1 | Out-Null
+    if (($ticks % $every) -eq 0 -and $fails -lt $MaxAttempts) {
+        if ((Get-VpnState) -ne 'Connected') {
+            Write-JgLog 'tunel caido -> reintentando'
+            & $rasdial $Profile vpn vpn 2>&1 | Out-Null
             Start-Sleep -Seconds 2
-            if ((Get-State) -eq 'Connected') {
+            if ((Get-VpnState) -eq 'Connected') {
                 $fails = 0
-                Write-GuardianLog 'reconectado'
+                Write-JgLog 'reconectado'
             } else {
                 $fails++
-                Write-GuardianLog ("reintento fallido ({0}/5)" -f $fails)
+                Write-JgLog ("reintento fallido ({0}/{1})" -f $fails, $MaxAttempts)
             }
         }
     }
 }
 
-Write-GuardianLog 'la ventana se cerro -> desconectando'
-& rasdial.exe $Profile /disconnect 2>&1 | Out-Null
+Write-JgLog 'la ventana se cerro -> desconectando'
+& $rasdial $Profile /disconnect 2>&1 | Out-Null
 Start-Sleep -Seconds 1
-
-$state = (Get-VpnConnection -Name $Profile -ErrorAction SilentlyContinue).ConnectionStatus
-Write-GuardianLog ("estado final: {0}" -f $state)
-Remove-Item (Join-Path $PSScriptRoot 'guardian.pid') -ErrorAction SilentlyContinue
+Write-JgLog ('estado final: ' + (Get-VpnState))
+Remove-Item -LiteralPath $PidFile -ErrorAction SilentlyContinue
